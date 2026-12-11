@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shotrank · most viewed Dribbble shots</title>
+  <meta name="description" content="See any Dribbble profile's shots ranked by views. One bookmark, no install.">
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400;500&display=swap">
+  <style>
+    :root { --ink:#0d0c22; --ink-2:#3d3d4e; --muted:#6e6d7a; --faint:#9e9ea7; --line:#e7e7e9; --soft:#f3f3f4; --pink:#ea4c89; --pink-soft:#fdeef4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Mona Sans", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; font-size: 16px; line-height: 24px; }
+    a { color: inherit; }
+    .nav { display: flex; align-items: center; height: 80px; padding: 0 32px; }
+    .logo { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 500; letter-spacing: -.02em; text-decoration: none; }
+    .logo img { width: 24px; height: 24px; }
+    .nav a.repo { margin-left: auto; font-size: 14px; color: var(--muted); text-decoration: none; }
+    .nav a.repo:hover { color: var(--ink); }
+    main { max-width: 880px; margin: 0 auto; padding: 72px 24px 96px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px; }
+    h1 { margin: 0; font-size: 56px; line-height: 64px; font-weight: 500; letter-spacing: -.03em; }
+    .lead { margin: 0; max-width: 560px; color: var(--muted); font-size: 18px; line-height: 28px; }
+    .drop {
+      margin-top: 24px; width: 100%; max-width: 560px; padding: 32px; border-radius: 16px;
+      border: 2px dashed #f4b6cf; background: var(--pink-soft);
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+    }
+    .bm {
+      display: inline-flex; align-items: center; gap: 12px; height: 56px; padding: 0 28px 0 16px; border-radius: 999px;
+      background: var(--pink); color: #fff; text-decoration: none; font-size: 18px; font-weight: 500;
+      box-shadow: 0 8px 24px rgba(234, 76, 137, .32); cursor: grab; user-select: none;
+      animation: nudge 2.4s ease-in-out infinite;
+    }
+    .bm:active { cursor: grabbing; }
+    .bm img { width: 28px; height: 28px; border-radius: 50%; background: #fff; padding: 2px; }
+    @keyframes nudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-6px); } 90% { transform: translateY(0); } }
+    .drop p { margin: 0; color: var(--ink-2); font-size: 14px; }
+    .drop kbd { font: 500 12px/20px "Mona Sans", sans-serif; padding: 2px 8px; border-radius: 6px; background: #fff; border: 1px solid var(--line); }
+    .steps { list-style: none; margin: 48px 0 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align: left; }
+    .steps li { padding: 24px; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .steps .n { width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 500; }
+    .steps b { font-weight: 500; }
+    .steps span { color: var(--muted); font-size: 14px; line-height: 20px; }
+    .try { margin-top: 8px; display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; background: var(--ink); color: #fff; text-decoration: none; font-size: 15px; font-weight: 500; }
+    .try:hover { background: #565564; }
+    .note { max-width: 600px; color: var(--faint); font-size: 13px; line-height: 20px; margin: 32px 0 0; }
+    .toast { position: fixed; left: 50%; bottom: 32px; transform: translate(-50%, 24px); opacity: 0; transition: .3s; background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 999px; font-size: 14px; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 720px) { h1 { font-size: 36px; line-height: 44px; } .steps { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="logo" href="./"><img src="icons/icon48.png" alt=""><span>shotrank</span></a>
+    <a class="repo" href="https://github.com/xaevcore/shotrank">GitHub</a>
+  </header>
+
+  <main>
+    <h1>See any Dribbble profile's<br>most viewed shots.</h1>
+    <p class="lead">Every shot ranked by views, with totals, a #1 highlight, Website / Dashboard / Mobile app / Motion filters and a monthly view. Nothing to install.</p>
+
+    <div class="drop">
+      <a class="bm" id="bm" href="#" title="Drag me to your bookmarks bar"><img src="icons/icon48.png" alt="">Shotrank</a>
+      <p>Drag this button up to your bookmarks bar.<br>Don't see the bar? Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> (Mac: <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>).</p>
+    </div>
+
+    <ol class="steps">
+      <li><span class="n">1</span><b>Drag the button</b><span>Drop the pink Shotrank button onto your bookmarks bar. You only do this once.</span></li>
+      <li><span class="n">2</span><b>Open a profile</b><span>Go to any Dribbble profile, for example dribbble.com/design_monks.</span></li>
+      <li><span class="n">3</span><b>Click the bookmark</b><span>The ranking opens over the page and fills in as it reads each shot. Press Esc or ✕ to close.</span></li>
+    </ol>
+
+    <a class="try" href="https://dribbble.com/design_monks" target="_blank" rel="noopener">Open Design Monks on Dribbble →</a>
+
+    <p class="note">Dribbble only shows view counts on each shot's own page, so Shotrank reads them one by one: about 2 seconds per shot, so a 500-shot profile takes around 15–20 minutes the first time. Results are saved in your browser, so the next visit is instant. Everything runs in your browser; nothing is sent anywhere. Not affiliated with Dribbble.</p>
+  </main>
+
+  <div class="toast" id="toast">Drag the button to your bookmarks bar, then click it on a Dribbble profile.</div>
+
+  <script>
+    // The bookmark loads the latest Shotrank from this site each time it's clicked.
+    const src = new URL('shotrank.js', location.href).href;
+    const code = "(function(){var s=document.createElement('script');s.src='" + src + "?v='+Date.now();document.body.appendChild(s);})();";
+    const bm = document.getElementById('bm');
+    bm.href = 'javascript:' + code;
+    bm.addEventListener('click', (e) => {
+      e.preventDefault();
+      const t = document.getElementById('toast');
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3200);
+    });
+  </script>
+</body>
+</html>

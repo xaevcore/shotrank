@@ -1,4 +1,4 @@
-:root {
+:root, :host {
   --ink: #0d0c22;
   --ink-2: #3d3d4e;
   --muted: #6e6d7a;
@@ -13,7 +13,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body {
+body, .app {
   font-family: var(--font);
   font-weight: 400;
   color: var(--ink);
@@ -60,7 +60,14 @@ svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
   background: var(--pink); color: #fff; cursor: pointer;
 }
 .search-go:hover { background: #e3377a; }
-.nav-right { margin-left: auto; display: flex; gap: 12px; }
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+  display: grid; place-items: center; cursor: pointer; color: var(--ink);
+  transition: background .2s, border-color .2s;
+}
+.icon-btn:hover { background: var(--soft); border-color: #dbdbde; }
+.icon-btn svg { width: 20px; height: 20px; }
 
 /* ---------- Buttons ---------- */
 .btn {

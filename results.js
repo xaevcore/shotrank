@@ -2,9 +2,15 @@
 (() => {
   'use strict';
 
-  const $ = (id) => document.getElementById(id);
-  const params = new URLSearchParams(location.search);
-  const DEMO = !(self.chrome && chrome.storage && chrome.scripting) || params.has('demo');
+  // Three ways to run: inside the extension, as an overlay on dribbble.com (bookmark button),
+  // or as a demo with sample data (opened from a local server, or ?demo=1).
+  const PAGE = self.__SHOTRANK_PAGE__ || null;
+  const ROOT = PAGE ? PAGE.root : document;
+  const $ = (id) => ROOT.getElementById(id);
+  const qsa = (sel) => ROOT.querySelectorAll(sel);
+  const params = new URLSearchParams(PAGE ? '' : location.search);
+  const DEMO = !PAGE && (!(self.chrome && chrome.storage && chrome.scripting) || params.has('demo'));
+  const asset = (p) => (PAGE ? PAGE.base + p : p);
 
   // Dribbble rate-limits fast readers (HTTP 429), so shots are read one at a time.
   const BASE_DELAY = DEMO ? 40 : 1600;
@@ -27,6 +33,20 @@
   const store = DEMO ? {
     get: async (keys) => { const o = {}; [].concat(keys).forEach((k) => { if (k in mem) o[k] = mem[k]; }); return o; },
     set: async (obj) => { Object.assign(mem, obj); },
+  } : PAGE ? {
+    // Overlay mode keeps its cache in dribbble.com's localStorage, under "shotrank:".
+    get: async (keys) => {
+      const o = {};
+      [].concat(keys).forEach((k) => {
+        try { const v = localStorage.getItem('shotrank:' + k); if (v != null) o[k] = JSON.parse(v); } catch (e) { /* skip */ }
+      });
+      return o;
+    },
+    set: async (obj) => {
+      for (const [k, v] of Object.entries(obj)) {
+        try { localStorage.setItem('shotrank:' + k, JSON.stringify(v)); } catch (e) { /* storage full: keep going without cache */ }
+      }
+    },
   } : {
     get: (keys) => chrome.storage.local.get(keys),
     set: (obj) => chrome.storage.local.set(obj),
@@ -34,7 +54,7 @@
 
   // ---------- state ----------
   const state = {
-    user: DR.userFromUrl(params.get('u') || ''),
+    user: PAGE ? PAGE.user : DR.userFromUrl(params.get('u') || ''),
     profile: null,
     list: [],
     details: {},
@@ -59,7 +79,21 @@
   let resumeFn = null;
 
   // ---------- helpers ----------
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Background tabs get their timers throttled (to once a minute after 5 minutes),
+  // which would stall a long scan. Worker timers aren't throttled.
+  const sleep = (() => {
+    let worker = null;
+    try {
+      worker = PAGE
+        ? new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data.id),e.data.ms)'], { type: 'text/javascript' })))
+        : new Worker('lib/timer-worker.js');
+    } catch (e) { /* fall back below */ }
+    if (!worker) return (ms) => new Promise((r) => setTimeout(r, ms));
+    const waiting = new Map();
+    let next = 0;
+    worker.onmessage = (e) => { const r = waiting.get(e.data); waiting.delete(e.data); if (r) r(); };
+    return (ms) => new Promise((r) => { const id = ++next; waiting.set(id, r); worker.postMessage({ id, ms }); });
+  })();
   const full = (n) => (n == null ? '–' : Number(n).toLocaleString('en-US'));
   const compact = (n) => {
     if (n == null) return '–';
@@ -138,8 +172,17 @@
     return { status: 0, error: 'Could not reach a Dribbble tab' };
   }
 
+  // Overlay mode runs on dribbble.com itself, so it can read pages directly.
+  async function pageFetch(path) {
+    try {
+      const r = await fetch(path, { credentials: 'include' });
+      return { status: r.status, retry: r.headers.get('retry-after'), text: await r.text() };
+    } catch (e) { return { status: 0, error: String(e) }; }
+  }
+
   async function dfetch(path) {
-    return DEMO ? Demo.fetch(path) : tabFetch(path);
+    if (DEMO) return Demo.fetch(path);
+    return PAGE ? pageFetch(path) : tabFetch(path);
   }
 
   // Fetch with rate-limit and bot-check handling. Returns HTML, or null for missing pages.
@@ -333,7 +376,7 @@
     const p = state.profile;
     if (!p) return;
     $('profile').classList.remove('hidden');
-    $('pAvatar').src = p.avatar || 'icons/icon128.png';
+    $('pAvatar').src = p.avatar || asset('icons/icon128.png');
     $('pAvatar').alt = p.name;
     $('pName').textContent = p.name;
     $('pHeadline').textContent = p.headline || '';
@@ -343,7 +386,7 @@
     if (p.likes) meta.push(`${p.likes} likes`);
     $('pMeta').innerHTML = meta.map((m) => `<span>${escapeHtml(m)}</span>`).join('');
     $('pOpen').href = 'https://dribbble.com/' + state.user;
-    document.title = `${p.name} · most viewed shots · Shotrank`;
+    if (!PAGE) document.title = `${p.name} · most viewed shots · Shotrank`;
   }
 
   function renderScan() {
@@ -544,6 +587,7 @@
 
   async function openVerify() {
     if (DEMO) { resume(); return; }
+    if (PAGE) { window.open('https://dribbble.com/' + state.user, '_blank'); return; }
     const id = state.workerTab != null ? state.workerTab : await getWorkerTab();
     const t = await chrome.tabs.update(id, { active: true, url: 'https://dribbble.com/' + state.user });
     chrome.windows.update(t.windowId, { focused: true });
@@ -552,16 +596,21 @@
   // ---------- intro ----------
   async function showIntro() {
     $('intro').classList.remove('hidden');
-    document.body.classList.add('is-intro');
+    ['profile', 'scan', 'stats', 'top', 'filters', 'empty'].forEach((id) => $(id).classList.add('hidden'));
+    $('rescanBtn').classList.add('hidden');
+    sync($('grid'), []);
+    sync($('months'), []);
     const { recent = [] } = await store.get('recent');
     if (recent.length) {
       $('recent').classList.remove('hidden');
       $('recentList').innerHTML = '';
       recent.forEach((r) => {
         const a = el('a', 'chip');
-        a.href = 'results.html?u=' + encodeURIComponent(r.user) + (DEMO && params.has('demo') ? '&demo=1' : '');
+        a.href = PAGE ? 'https://dribbble.com/' + encodeURIComponent(r.user)
+          : 'results.html?u=' + encodeURIComponent(r.user) + (DEMO && params.has('demo') ? '&demo=1' : '');
+        if (PAGE) a.addEventListener('click', (e) => { e.preventDefault(); switchUser(r.user); });
         const img = el('img');
-        img.src = r.avatar || 'icons/icon48.png';
+        img.src = r.avatar || asset('icons/icon48.png');
         img.alt = '';
         a.append(img, document.createTextNode(r.name));
         $('recentList').append(a);
@@ -573,13 +622,32 @@
   function go(input) {
     const u = DR.userFromUrl(input);
     if (!u) {
-      const f = document.activeElement && document.activeElement.closest('form');
+      const f = ROOT.activeElement && ROOT.activeElement.closest('form');
       if (f) { f.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 240 }); }
       return;
     }
+    if (PAGE) { switchUser(u); return; }
     const qs = new URLSearchParams({ u });
     if (params.has('demo')) qs.set('demo', '1');
     location.search = qs.toString();
+  }
+
+  // Overlay mode: load another profile in place (we're on dribbble.com, so any profile can be read).
+  function switchUser(u) {
+    runToken++;
+    if (resumeFn) { const f = resumeFn; resumeFn = null; f(); }
+    Object.assign(state, {
+      user: u, profile: null, list: [], details: {}, listTs: 0, doneTs: 0, q: '', cat: 'all',
+      paused: false, pauseReason: null, phase: 'idle', page: 0, queueTotal: 0, queueDone: 0, message: '',
+    });
+    $('filterInput').value = '';
+    $('intro').classList.add('hidden');
+    $('profile').classList.add('hidden');
+    sync($('grid'), []);
+    sync($('months'), []);
+    cards.clear();
+    if (PAGE.scroller) PAGE.scroller.scrollTop = 0;
+    start();
   }
 
   // ---------- events ----------
@@ -589,7 +657,7 @@
   $('viewTabs').addEventListener('click', (e) => {
     const b = e.target.closest('.tab');
     if (!b) return;
-    document.querySelectorAll('#viewTabs .tab').forEach((t) => t.classList.toggle('active', t === b));
+    qsa('#viewTabs .tab').forEach((t) => t.classList.toggle('active', t === b));
     state.view = b.dataset.view;
     render();
   });
@@ -601,8 +669,40 @@
     render();
   });
   $('filterInput').addEventListener('input', (e) => { state.q = e.target.value; render(); });
-  addEventListener('scroll', () => document.querySelector('.nav').classList.toggle('scrolled', scrollY > 8), { passive: true });
-  setInterval(() => { if (state.phase === 'done') renderScan(); }, 60000);
+  const scroller = PAGE ? PAGE.scroller : window;
+  scroller.addEventListener('scroll', () => {
+    const y = PAGE ? PAGE.scroller.scrollTop : scrollY;
+    ROOT.querySelector('.nav').classList.toggle('scrolled', y > 8);
+  }, { passive: true });
+  const timer = setInterval(() => { if (state.phase === 'done') renderScan(); }, 60000);
+
+  if (PAGE) {
+    // Overlay: show the close button, and stop the scan when the overlay closes.
+    const close = $('closeBtn');
+    close.classList.remove('hidden');
+    close.addEventListener('click', () => PAGE.close());
+    PAGE.onClose = () => { runToken++; clearInterval(timer); };
+    ROOT.querySelector('.logo').addEventListener('click', (e) => {
+      e.preventDefault();
+      runToken++;
+      state.user = null;
+      showIntro();
+    });
+    // A read-only snapshot for troubleshooting from the browser console.
+    PAGE.debug = () => ({
+      user: state.user, phase: state.phase, paused: state.paused, pauseReason: state.pauseReason,
+      delay: Math.round(state.delay), listCount: state.list.length, queueTotal: state.queueTotal, queueDone: state.queueDone,
+      scanText: $('scanText').innerText, profile: state.profile,
+      stats: ['sViews', 'sAvg', 'sShots', 'sLikes'].map((id) => $(id).textContent),
+      top: $('top').classList.contains('hidden') ? null : { pill: $('topPill').textContent, title: $('topTitle').textContent, views: $('topViews').textContent },
+      cats: [...qsa('.cat')].map((b) => b.innerText.replace(/\s+/g, ' ') + (b.classList.contains('active') ? ' *' : '')),
+      grid: [...qsa('#grid .shot')].slice(0, 12).map((li) => li.querySelector('.rank').textContent + ' ' + li.querySelector('.shot-title').textContent + ' · ' + li.querySelector('.views span').textContent),
+      months: [...qsa('.month')].slice(0, 6).map((m) => m.querySelector('.month-name').textContent + ' | ' + m.querySelector('.month-meta').textContent + ' | ' + m.querySelector('.shot-title').textContent),
+      sample: ranked().slice(0, 5).map((s) => ({ id: s.id, title: s.title, views: s.views, likes: s.likes, posted: s.posted, tags: (s.tags || []).slice(0, 5), cats: [...s.cats], video: s.video, hasImg: !!s.img })),
+      missing: Object.values(state.details).filter((d) => d.missing).length,
+      noViews: Object.values(state.details).filter((d) => d.views == null && !d.missing).length,
+    });
+  }
 
   // ---------- start ----------
   async function start() {
