@@ -12,10 +12,12 @@
   const DEMO = !PAGE && (!(self.chrome && chrome.storage && chrome.scripting) || params.has('demo'));
   const asset = (p) => (PAGE ? PAGE.base + p : p);
 
-  // Dribbble rate-limits fast readers (HTTP 429), so shots are read one at a time.
-  const BASE_DELAY = DEMO ? 40 : 1600;
-  const MAX_DELAY = DEMO ? 200 : 8000;
-  const LIST_DELAY = DEMO ? 30 : 1000;
+  // Dribbble rate-limits shot pages hard (HTTP 429 + "wait 60 s"), so shots are read one at a
+  // time, gently, and the gap adapts: it doubles after each 429 and shrinks after a run of successes.
+  const BASE_DELAY = DEMO ? 40 : 4000;
+  const MAX_DELAY = DEMO ? 200 : 30000;
+  const LIST_DELAY = DEMO ? 30 : 2000;
+  const SCOPES = [48, 100, 0]; // newest 48, newest 100, all
   const LIST_TTL = 6 * 3600e3;   // re-list a profile's shots after 6 h
   const SHOT_TTL = 24 * 3600e3;  // re-read a shot's views after 24 h
   const CANCEL = Symbol('cancel');
@@ -61,6 +63,8 @@
     listTs: 0,
     n: 12,
     q: '',
+    scope: 100,   // how many of the newest shots to read (0 = all)
+    okStreak: 0,
     view: 'rank', // rank | month
     cat: 'all',   // all | website | dashboard | mobile | motion
     paused: false,
@@ -196,7 +200,8 @@
       if (res.status === 200 && !challenged) return res.text;
       if (res.status === 404) return null;
       if (res.status === 429) {
-        state.delay = Math.min(MAX_DELAY, state.delay * 1.5);
+        state.delay = Math.min(MAX_DELAY, state.delay * 2);
+        state.okStreak = 0;
         await countdown((parseInt(res.retry, 10) || 60) + 3, token);
         continue;
       }
@@ -243,14 +248,19 @@
     if (resumeFn) { const f = resumeFn; resumeFn = null; state.paused = false; f(); }
     state.paused = false;
     state.pauseReason = null;
-    state.delay = BASE_DELAY;
+    // Keep the pace Dribbble last allowed (remembered between visits) rather than starting fast.
+    const saved = (await store.get('pace')).pace;
+    state.delay = Math.min(MAX_DELAY, Math.max(BASE_DELAY, saved || BASE_DELAY));
+    state.okStreak = 0;
     try {
       if (force || !state.list.length || Date.now() - state.listTs > LIST_TTL) {
         await listShots(token);
       }
       const since = force ? Date.now() : Date.now() - SHOT_TTL;
+      // Newest shots first (the list is newest-first), up to the chosen scope.
       // Shots cached before tags were read get read again once.
-      const queue = state.list.filter((s) => { const d = state.details[s.id]; return !d || d.ts < since || (!d.missing && !d.tags); });
+      const inScope = state.scope ? state.list.slice(0, state.scope) : state.list;
+      const queue = inScope.filter((s) => { const d = state.details[s.id]; return !d || d.ts < since || (!d.missing && !d.tags); });
       state.phase = 'reading';
       state.queueTotal = queue.length;
       state.queueDone = 0;
@@ -265,8 +275,10 @@
         store.set({ ['s:' + s.id]: d });
         state.queueDone++;
         scheduleRender();
-        await sleep(state.delay + Math.random() * (DEMO ? 10 : 400));
-        state.delay = Math.max(BASE_DELAY, state.delay * 0.97);
+        await sleep(state.delay + Math.random() * (DEMO ? 10 : 800));
+        // After a run of successes, try going a little faster again.
+        if (++state.okStreak >= 8) { state.okStreak = 0; state.delay = Math.max(BASE_DELAY, state.delay * 0.85); }
+        store.set({ pace: Math.round(state.delay) });
         state.recentMs.push(Date.now() - t0);
         if (state.recentMs.length > 12) state.recentMs.shift();
       }
@@ -392,27 +404,25 @@
   function renderScan() {
     const box = $('scan');
     box.classList.remove('hidden', 'warn', 'done');
-    const actions = $('scanActions');
-    actions.innerHTML = '';
     const total = state.list.length;
-    let text = '';
+    const scopeTotal = state.scope ? Math.min(state.scope, total) : total;
+    const inScope = state.scope ? state.list.slice(0, state.scope) : state.list;
+    const read = inScope.filter((s) => state.details[s.id]).length;
     const left = state.queueTotal - state.queueDone;
-    const ranked = total - left;
+    const which = scopeTotal < total ? `newest ${full(scopeTotal)}` : `${full(total)}`;
+    let text = '';
+    let buttons = [];
     let pct = 0;
     if (state.phase === 'listing') pct = Math.min(8, state.page);
-    else if (state.phase === 'reading') pct = total ? 8 + (92 * ranked) / total : 0;
+    else if (state.phase === 'reading') pct = scopeTotal ? 8 + (92 * read) / scopeTotal : 0;
 
     if (state.phase === 'error') {
       box.classList.add('warn', 'done');
       text = state.message;
     } else if (state.pauseReason === 'challenge') {
       box.classList.add('warn');
-      text = 'Dribbble wants to confirm you\'re human. Finish the check in the Dribbble tab, then come back and resume.';
-      const v = el('button', 'btn btn-dark btn-sm', 'Verify on Dribbble');
-      v.onclick = openVerify;
-      const r = el('button', 'btn btn-ghost btn-sm', 'Resume');
-      r.onclick = resume;
-      actions.append(v, r);
+      text = 'Dribbble wants to confirm you\'re human. Click <b>Verify on Dribbble</b>, finish the check in the tab that opens, then come back and click Resume.';
+      buttons = [['Verify on Dribbble', 'btn-dark', openVerify], ['Resume', 'btn-ghost', resume]];
     } else if (state.pauseReason === 'slow') {
       box.classList.add('warn');
       text = state.message;
@@ -421,21 +431,41 @@
     } else if (state.phase === 'reading') {
       const avg = state.recentMs.length ? state.recentMs.reduce((a, b) => a + b, 0) / state.recentMs.length : state.delay + 900;
       const mins = Math.ceil((left * avg) / 60000);
-      text = `Reading views · <b>${full(ranked)}</b> of ${full(total)} shots`;
-      if (left > 0 && !state.paused) text += ` · about ${mins} min left`;
+      text = `Reading views · <b>${full(read)}</b> of ${which} shots`;
+      if (left > 0 && !state.paused) text += ` · about ${mins < 90 ? mins + ' min' : (mins / 60).toFixed(1).replace(/\.0$/, '') + ' h'} left`;
       if (state.paused) text = 'Paused · ' + text;
-      const b = el('button', 'btn btn-ghost btn-sm', state.paused ? 'Resume' : 'Pause');
-      b.onclick = () => (state.paused ? resume() : pause('user'));
-      actions.append(b);
+      buttons = [[state.paused ? 'Resume' : 'Pause', 'btn-ghost', () => (state.paused ? resume() : pause('user'))]];
     } else if (state.phase === 'done') {
       box.classList.add('done');
       const ts = state.doneTs || Date.now();
-      text = `<b>${full(total)}</b> shots ranked · updated ${ago(ts)}`;
+      text = scopeTotal < total
+        ? `Newest <b>${full(read)}</b> of ${full(total)} shots ranked · updated ${ago(ts)}`
+        : `<b>${full(read)}</b> shots ranked · updated ${ago(ts)}`;
     } else {
       text = 'Getting ready';
     }
     $('scanText').innerHTML = text;
     $('barFill').style.width = pct + '%';
+
+    // Rebuild the buttons only when they change, so a click mid-refresh isn't lost.
+    const actions = $('scanActions');
+    const key = buttons.map((b) => b[0]).join('|');
+    if (actions.dataset.key !== key) {
+      actions.dataset.key = key;
+      actions.innerHTML = '';
+      buttons.forEach(([label, cls, fn]) => { const b = el('button', 'btn btn-sm ' + cls, label); b.type = 'button'; b.onclick = fn; actions.append(b); });
+    }
+
+    // Scope picker: shown once the shot list is known.
+    const showScope = total > 48 && ['reading', 'done'].includes(state.phase) && state.pauseReason !== 'challenge';
+    $('scopeWrap').classList.toggle('hidden', !showScope);
+    const allOpt = $('scopeSelect').querySelector('option[value="0"]');
+    const allText = `All ${full(total)} shots`;
+    if (allOpt.textContent !== allText) allOpt.textContent = allText;
+    $('scopeSelect').querySelector('option[value="100"]').disabled = total <= 100;
+    // A scope that already covers every shot reads as "All".
+    const shown = !state.scope || state.scope >= total ? '0' : String(state.scope);
+    if ($('scopeSelect').value !== shown) $('scopeSelect').value = shown;
     $('rescanBtn').classList.toggle('hidden', !(state.phase === 'done' || state.phase === 'error'));
   }
 
@@ -587,9 +617,12 @@
 
   async function openVerify() {
     if (DEMO) { resume(); return; }
-    if (PAGE) { window.open('https://dribbble.com/' + state.user, '_blank'); return; }
+    // The check sits on shot pages, so open the next shot waiting to be read.
+    const next = state.list.find((s) => !state.details[s.id]) || state.list[0];
+    const url = next ? shotUrl(next) : 'https://dribbble.com/' + state.user;
+    if (PAGE) { window.open(url, '_blank'); return; }
     const id = state.workerTab != null ? state.workerTab : await getWorkerTab();
-    const t = await chrome.tabs.update(id, { active: true, url: 'https://dribbble.com/' + state.user });
+    const t = await chrome.tabs.update(id, { active: true, url });
     chrome.windows.update(t.windowId, { focused: true });
   }
 
@@ -662,6 +695,11 @@
     render();
   });
   $('topSelect').addEventListener('change', (e) => { state.n = +e.target.value; render(); });
+  $('scopeSelect').addEventListener('change', (e) => {
+    state.scope = +e.target.value;
+    store.set({ scope: state.scope });
+    if (state.user && state.list.length) run(false); // already-read shots are kept; only new ones are read
+  });
   $('cats').addEventListener('click', (e) => {
     const b = e.target.closest('.cat');
     if (!b || b.disabled) return;
@@ -708,7 +746,9 @@
   async function start() {
     if (!state.user) { showIntro(); return; }
     $('navInput').value = 'dribbble.com/' + state.user;
-    const cached = await store.get(['p:' + state.user, 'done:' + state.user]);
+    const cached = await store.get(['p:' + state.user, 'done:' + state.user, 'scope']);
+    if (SCOPES.includes(cached.scope)) state.scope = cached.scope;
+    $('scopeSelect').value = String(state.scope);
     const p = cached['p:' + state.user];
     if (p) {
       state.profile = p.profile;

@@ -61,6 +61,14 @@
     <section class="scan hidden" id="scan">
       <div class="scan-row">
         <span class="scan-text" id="scanText">Getting ready</span>
+        <label class="select select-sm hidden" id="scopeWrap" title="How many shots to read, newest first">
+          <select id="scopeSelect" aria-label="How many shots to read">
+            <option value="48">Newest 48</option>
+            <option value="100">Newest 100</option>
+            <option value="0">All shots</option>
+          </select>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </label>
         <div class="scan-actions" id="scanActions"></div>
       </div>
       <div class="bar"><span id="barFill"></span></div>
