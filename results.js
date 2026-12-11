@@ -41,6 +41,8 @@
     listTs: 0,
     n: 12,
     q: '',
+    view: 'rank', // rank | month
+    cat: 'all',   // all | website | dashboard | mobile | motion
     paused: false,
     pauseReason: null,
     delay: BASE_DELAY,
@@ -204,7 +206,8 @@
         await listShots(token);
       }
       const since = force ? Date.now() : Date.now() - SHOT_TTL;
-      const queue = state.list.filter((s) => { const d = state.details[s.id]; return !d || d.ts < since; });
+      // Shots cached before tags were read get read again once.
+      const queue = state.list.filter((s) => { const d = state.details[s.id]; return !d || d.ts < since || (!d.missing && !d.tags); });
       state.phase = 'reading';
       state.queueTotal = queue.length;
       state.queueDone = 0;
@@ -288,11 +291,38 @@
     renderTimer = setTimeout(() => { renderTimer = 0; render(); }, 500);
   }
 
+  const CAT_TABS = [
+    { key: 'all', label: 'All' },
+    { key: 'website', label: 'Website' },
+    { key: 'dashboard', label: 'Dashboard' },
+    { key: 'mobile', label: 'Mobile app' },
+    { key: 'motion', label: 'Motion' },
+  ];
+  const CAT_NOUN = { website: 'website', dashboard: 'dashboard', mobile: 'mobile app', motion: 'motion' };
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
   function ranked() {
     return state.list
-      .map((s) => Object.assign({}, s, state.details[s.id]))
+      .map((s) => {
+        const o = Object.assign({}, s, state.details[s.id]);
+        o.cats = DR.categorize(o);
+        return o;
+      })
       .filter((s) => s.views != null)
       .sort((a, b) => b.views - a.views || (b.likes || 0) - (a.likes || 0));
+  }
+
+  // "Dec 10, 2026" -> {key: "2026-12", label: "December 2026"}
+  function monthOf(posted) {
+    const d = posted ? new Date(posted) : null;
+    if (!d || isNaN(d)) return { key: '0000-00', label: 'Date unknown' };
+    return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}` };
+  }
+
+  // Put `els` into `box` in this order, moving nodes only when needed.
+  function sync(box, els) {
+    els.forEach((node, i) => { if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null); });
+    while (box.children.length > els.length) box.lastChild.remove();
   }
 
   function escapeHtml(s) {
@@ -367,10 +397,11 @@
   }
 
   const cards = new Map();
-  function card(s) {
+  function card(s, rank) {
     let li = cards.get(s.id);
     if (!li) {
       li = el('li', 'shot');
+      li.addEventListener('animationend', () => li.classList.add('seen'), { once: true });
       li.innerHTML = `
         <a class="thumb" target="_blank" rel="noopener">
           <span class="rank"></span>
@@ -393,9 +424,9 @@
       li.querySelector('.shot-title').title = s.title;
       cards.set(s.id, li);
     }
-    const rank = li.querySelector('.rank');
-    rank.textContent = '#' + s.rank;
-    rank.className = 'rank' + (s.rank <= 3 ? ' r' + s.rank : '');
+    const badge = li.querySelector('.rank');
+    badge.textContent = '#' + rank;
+    badge.className = 'rank' + (rank <= 3 ? ' r' + rank : '');
     li.querySelector('.likes span').textContent = compact(s.likes);
     li.querySelector('.views span').textContent = compact(s.views);
     li.querySelector('.views').title = full(s.views) + ' views';
@@ -403,15 +434,67 @@
     return li;
   }
 
+  function renderCats(everything) {
+    const box = $('cats');
+    if (!box.children.length) {
+      CAT_TABS.forEach((c) => {
+        const b = el('button', 'cat', `<span>${c.label}</span><span class="count"></span>`);
+        b.type = 'button';
+        b.dataset.cat = c.key;
+        box.append(b);
+      });
+    }
+    box.querySelectorAll('.cat').forEach((b) => {
+      const k = b.dataset.cat;
+      const n = k === 'all' ? everything.length : everything.filter((s) => s.cats.has(k)).length;
+      b.querySelector('.count').textContent = full(n);
+      b.classList.toggle('active', k === state.cat);
+      b.disabled = n === 0 && k !== state.cat;
+    });
+  }
+
+  function renderMonths(list) {
+    const box = $('months');
+    const groups = new Map();
+    list.forEach((s) => {
+      const m = monthOf(s.posted);
+      if (!groups.has(m.key)) groups.set(m.key, { ...m, shots: [] });
+      groups.get(m.key).shots.push(s);
+    });
+    const keys = [...groups.keys()].sort().reverse(); // newest month first, "unknown" last
+    const sections = keys.map((k) => {
+      const g = groups.get(k);
+      let sec = box.querySelector(`[data-month="${k}"]`);
+      if (!sec) {
+        sec = el('section', 'month', `<div class="month-head"><h3 class="month-name"></h3><span class="month-meta"></span></div><ol class="grid"></ol>`);
+        sec.dataset.month = k;
+      }
+      const views = g.shots.reduce((a, s) => a + s.views, 0);
+      sec.querySelector('.month-name').textContent = g.label;
+      sec.querySelector('.month-meta').innerHTML =
+        `<b>${full(views)}</b> views · ${g.shots.length} shot${g.shots.length === 1 ? '' : 's'}`;
+      sync(sec.querySelector('.grid'), g.shots.slice(0, 4).map((s, i) => card(s, i + 1)));
+      return sec;
+    });
+    sync(box, sections);
+  }
+
   function render() {
     renderProfile();
     renderScan();
-    const all = ranked();
-    all.forEach((s, i) => { s.rank = i + 1; });
-    const has = all.length > 0;
-    ['stats', 'top', 'filters'].forEach((id) => $(id).classList.toggle('hidden', !has));
+    const everything = ranked();
+    const all = state.cat === 'all' ? everything : everything.filter((s) => s.cats.has(state.cat));
+    const has = everything.length > 0;
+    const monthly = state.view === 'month';
+    $('filters').classList.toggle('hidden', !has);
+    $('stats').classList.toggle('hidden', !all.length);
+    $('top').classList.toggle('hidden', !all.length || monthly);
+    $('grid').classList.toggle('hidden', monthly);
+    $('months').classList.toggle('hidden', !monthly);
+    $('topWrap').classList.toggle('hidden', monthly);
+    if (has) renderCats(everything);
 
-    if (has) {
+    if (all.length) {
       const views = all.reduce((a, s) => a + s.views, 0);
       const likes = all.reduce((a, s) => a + (s.likes || 0), 0);
       $('sViews').textContent = big(views);
@@ -420,6 +503,7 @@
       $('sLikes').textContent = big(likes);
 
       const t = all[0];
+      $('topPill').textContent = '#1 Most viewed' + (CAT_NOUN[state.cat] ? ' ' + CAT_NOUN[state.cat] : '');
       $('topImg').src = t.img || '';
       $('topImg').alt = t.title;
       $('topLink').href = $('topOpen').href = shotUrl(t);
@@ -434,17 +518,23 @@
     }
 
     const q = state.q.trim().toLowerCase();
-    let shown = q ? all.filter((s) => s.title.toLowerCase().includes(q)) : all;
-    if (state.n) shown = shown.slice(0, state.n);
-    const grid = $('grid');
-    const want = shown.map(card);
-    // Reorder in place so existing cards don't re-animate.
-    want.forEach((li, i) => { if (grid.children[i] !== li) grid.insertBefore(li, grid.children[i] || null); });
-    while (grid.children.length > want.length) grid.lastChild.remove();
+    all.forEach((s, i) => { s.rank = i + 1; });
+    let shown = q ? all.filter((s) => s.title.toLowerCase().includes(q) || (s.tags || []).some((t) => t.includes(q))) : all;
+    if (monthly) {
+      sync($('grid'), []);
+      renderMonths(shown);
+    } else {
+      sync($('months'), []);
+      if (state.n) shown = shown.slice(0, state.n);
+      sync($('grid'), shown.map((s) => card(s, s.rank)));
+    }
 
     const empty = $('empty');
     if (has && q && !shown.length) {
       empty.textContent = `No shots match "${state.q}".`;
+      empty.classList.remove('hidden');
+    } else if (has && !all.length) {
+      empty.textContent = `No ${CAT_NOUN[state.cat]} shots found yet.`;
       empty.classList.remove('hidden');
     } else if (!has && state.phase === 'done') {
       empty.textContent = 'This profile has no shots with view counts.';
@@ -496,11 +586,18 @@
   $('navSearch').addEventListener('submit', (e) => { e.preventDefault(); go($('navInput').value); });
   $('bigSearch').addEventListener('submit', (e) => { e.preventDefault(); go($('bigInput').value); });
   $('rescanBtn').addEventListener('click', () => run(true));
-  $('tabs').addEventListener('click', (e) => {
+  $('viewTabs').addEventListener('click', (e) => {
     const b = e.target.closest('.tab');
     if (!b) return;
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === b));
-    state.n = +b.dataset.n;
+    document.querySelectorAll('#viewTabs .tab').forEach((t) => t.classList.toggle('active', t === b));
+    state.view = b.dataset.view;
+    render();
+  });
+  $('topSelect').addEventListener('change', (e) => { state.n = +e.target.value; render(); });
+  $('cats').addEventListener('click', (e) => {
+    const b = e.target.closest('.cat');
+    if (!b || b.disabled) return;
+    state.cat = b.dataset.cat;
     render();
   });
   $('filterInput').addEventListener('input', (e) => { state.q = e.target.value; render(); });
@@ -542,7 +639,9 @@
         return {
           id: String(27000000 + i * 1373), title, svg: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
           views, likes: Math.round(views * (0.02 + Math.random() * 0.05)), saves: Math.round(views * 0.006),
-          comments: Math.round(Math.random() * 12), posted: `Nov ${1 + (i % 28)}, 2026`,
+          comments: Math.round(Math.random() * 12),
+          posted: `${['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i % 6]} ${1 + ((i * 7) % 28)}, 2026`,
+          tags: /App/.test(title) ? ['mobile app', 'ios app'] : /Website|Landing|Store|Site/.test(title) ? ['website', 'landing page'] : /Dashboard|Analytics/.test(title) ? ['dashboard', 'saas'] : ['branding'],
         };
       });
     },
@@ -557,12 +656,13 @@
         const p = +m[1];
         const items = this.shots.slice((p - 1) * 24, p * 24);
         if (!items.length) return { status: 404, text: '' };
-        return { status: 200, text: '<ol>' + items.map((s) => `<li id="screenshot-${s.id}" class="shot-thumbnail${s.id.endsWith('3') ? ' video' : ''}"><figure><img src="${s.svg}"></figure><a class="shot-thumbnail-link" href="/shots/${s.id}"></a><div class="shot-title">${s.title}</div></li>`).join('') + '</ol>' };
+        return { status: 200, text: '<ol>' + items.map((s) => `<li id="screenshot-${s.id}" class="shot-thumbnail"><div class="dribbble-shot${s.id.endsWith('3') ? ' video' : ''}"></div><figure><img src="${s.svg}"></figure><a class="shot-thumbnail-link" href="/shots/${s.id}"></a><div class="shot-title">${s.title}</div></li>`).join('') + '</ol>' };
       }
       if ((m = path.match(/^\/shots\/(\d+)/))) {
         const s = this.shots.find((x) => x.id === m[1]);
         if (!s) return { status: 404, text: '' };
-        return { status: 200, text: `{"commentsCount":${s.comments},"likesCount":${s.likes},"postedOn":"${s.posted}","savesCount":${s.saves},"viewsCount":${s.views}}` };
+        const tags = s.tags.map((t) => `{"name":"${t}","url":"https://dribbble.com/tags/${t.replace(/ /g, '-')}"}`).join(',');
+        return { status: 200, text: `{"commentsCount":${s.comments},"likesCount":${s.likes},"postedOn":"${s.posted}","savesCount":${s.saves},"tags":[${tags}],"viewsCount":${s.views}}` };
       }
       return { status: 200, text: '<div class="masthead-profile-name"><h1>Studio Demo</h1></div><h2>Product design for brands that move fast</h2><img class="profile-avatar" src="icons/icon128.png"><p>2,042 followers</p><p>354 following</p><p>6,871 likes</p>' };
     },

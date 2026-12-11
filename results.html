@@ -77,7 +77,7 @@
         <img id="topImg" alt="">
       </a>
       <div class="top-info">
-        <span class="pill pill-pink">#1 Most viewed</span>
+        <span class="pill pill-pink" id="topPill">#1 Most viewed</span>
         <h3 class="top-title" id="topTitle"></h3>
         <div class="top-views"><span id="topViews">0</span><span class="unit">views</span></div>
         <div class="top-sub" id="topSub"></div>
@@ -86,20 +86,33 @@
     </section>
 
     <!-- Filters -->
-    <nav class="filters hidden" id="filters">
-      <div class="tabs" id="tabs" role="tablist">
-        <button class="tab active" data-n="12" type="button">Top 12</button>
-        <button class="tab" data-n="24" type="button">Top 24</button>
-        <button class="tab" data-n="48" type="button">Top 48</button>
-        <button class="tab" data-n="0" type="button">All</button>
-      </div>
-      <label class="filter-search">
-        <svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
-        <input id="filterInput" type="text" placeholder="Search shots">
-      </label>
-    </nav>
+    <div class="filter-block hidden" id="filters">
+      <nav class="filters">
+        <div class="tabs" id="viewTabs" role="tablist">
+          <button class="tab active" data-view="rank" type="button">Most viewed</button>
+          <button class="tab" data-view="month" type="button">Monthly</button>
+        </div>
+        <div class="filter-right">
+          <label class="filter-search">
+            <svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+            <input id="filterInput" type="text" placeholder="Search shots">
+          </label>
+          <label class="select" id="topWrap">
+            <select id="topSelect" aria-label="How many shots">
+              <option value="12">Top 12</option>
+              <option value="24">Top 24</option>
+              <option value="48">Top 48</option>
+              <option value="0">All shots</option>
+            </select>
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </label>
+        </div>
+      </nav>
+      <div class="cats" id="cats" role="tablist"></div>
+    </div>
 
     <ol class="grid" id="grid"></ol>
+    <div class="months hidden" id="months"></div>
     <p class="empty hidden" id="empty"></p>
   </main>
 

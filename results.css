@@ -154,7 +154,41 @@ svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
 .top-sub span { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ---------- Filters ---------- */
-.filters { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.filter-block { display: flex; flex-direction: column; gap: 16px; margin-bottom: 32px; }
+.filters { display: flex; align-items: center; gap: 16px; }
+.filter-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.select {
+  position: relative; display: flex; align-items: center;
+  height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+}
+.select:focus-within { border-color: rgba(234, 76, 137, .4); box-shadow: 0 0 0 4px rgba(234, 76, 137, .1); }
+.select select {
+  appearance: none; border: 0; outline: 0; background: transparent; cursor: pointer;
+  height: 100%; padding: 0 40px 0 16px; font-size: 14px; font-weight: 500;
+}
+.select svg { position: absolute; right: 12px; pointer-events: none; color: var(--muted); }
+.cats { display: flex; gap: 8px; flex-wrap: wrap; }
+.cat {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--ink-2);
+  transition: background .2s, border-color .2s, color .2s;
+}
+.cat:hover { border-color: #dbdbde; background: var(--soft); }
+.cat .count { color: var(--faint); font-variant-numeric: tabular-nums; }
+.cat.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cat.active .count { color: rgba(255, 255, 255, .6); }
+.cat:disabled { opacity: .4; cursor: default; }
+
+/* ---------- Monthly ---------- */
+.months { display: flex; flex-direction: column; gap: 56px; }
+.month { display: flex; flex-direction: column; gap: 20px; }
+.month-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.month-name { margin: 0; font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -.01em; }
+.month-meta { color: var(--muted); }
+.month-meta b { font-weight: 500; color: var(--ink); }
+.month .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tab {
   height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent;
@@ -177,6 +211,7 @@ svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
   gap: 36px 36px;
 }
 .shot { display: flex; flex-direction: column; gap: 8px; min-width: 0; animation: rise .35s ease both; }
+.shot.seen { animation: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .thumb {
   position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--radius);
@@ -219,6 +254,7 @@ svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
   .wrap { padding: 0 32px 64px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .top { grid-template-columns: 1fr; gap: 24px; }
+  .month .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .nav { padding: 0 16px; gap: 12px; }
@@ -226,6 +262,8 @@ svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
   .wrap { padding: 0 16px 48px; }
   .intro h1 { font-size: 36px; line-height: 44px; }
   .p-headline { font-size: 28px; line-height: 36px; }
-  .filters { flex-direction: column; align-items: stretch; }
+  .filters, .filter-right { flex-direction: column; align-items: stretch; }
+  .filter-right { margin-left: 0; }
   .filter-search { width: 100%; }
+  .month .grid { grid-template-columns: 1fr; }
 }

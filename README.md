@@ -8,6 +8,10 @@ Open any profile (for example `dribbble.com/design_monks`) and click the Shotran
 - total views, average views per shot, shots ranked and total likes
 - the #1 most viewed shot, shown large
 - every shot ranked by views, in a Dribbble-style grid (Top 12 / 24 / 48 / All, plus search)
+- category filters: **Website**, **Dashboard**, **Mobile app**, **Motion**. Stats, the #1 shot and the ranking all follow the filter.
+- a **Monthly** tab: for each month, its total views and its 4 most viewed shots
+
+Categories come from each shot's title and Dribbble tags (Motion = video shots), so a shot can be in more than one, and shots like logos or branding fall only under All.
 
 ## Install
 
