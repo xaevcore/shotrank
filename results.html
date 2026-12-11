@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shotrank</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wght@400;500&display=swap">
+  <link rel="stylesheet" href="results.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="logo" href="results.html" aria-label="Shotrank home">
+      <span class="logo-mark"></span><span>shotrank</span>
+    </a>
+    <form class="nav-search" id="navSearch" autocomplete="off">
+      <input id="navInput" type="text" placeholder="Paste a Dribbble profile link or username" aria-label="Dribbble profile">
+      <button type="submit" class="search-go" aria-label="Rank shots">
+        <svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+      </button>
+    </form>
+    <div class="nav-right">
+      <button class="btn btn-ghost hidden" id="rescanBtn" type="button">Rescan views</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- No profile chosen -->
+    <section class="intro hidden" id="intro">
+      <h1>Find the most viewed shots<br>on any Dribbble profile.</h1>
+      <form class="big-search" id="bigSearch" autocomplete="off">
+        <input id="bigInput" type="text" placeholder="dribbble.com/design_monks" aria-label="Dribbble profile">
+        <button type="submit" class="btn btn-dark">Rank shots</button>
+      </form>
+      <p class="hint">Tip: open a profile on Dribbble and click the Shotrank icon in your toolbar.</p>
+      <div class="recent hidden" id="recent">
+        <span class="recent-label">Recent</span>
+        <div class="recent-list" id="recentList"></div>
+      </div>
+    </section>
+
+    <!-- Profile -->
+    <section class="profile hidden" id="profile">
+      <div class="profile-id">
+        <img class="avatar" id="pAvatar" alt="">
+        <span class="p-name" id="pName"></span>
+      </div>
+      <h2 class="p-headline" id="pHeadline"></h2>
+      <div class="p-meta" id="pMeta"></div>
+      <div class="p-actions">
+        <a class="btn btn-dark" id="pOpen" target="_blank" rel="noopener">Open on Dribbble</a>
+      </div>
+    </section>
+
+    <!-- Scan status -->
+    <section class="scan hidden" id="scan">
+      <div class="scan-row">
+        <span class="scan-text" id="scanText">Getting ready</span>
+        <div class="scan-actions" id="scanActions"></div>
+      </div>
+      <div class="bar"><span id="barFill"></span></div>
+    </section>
+
+    <!-- Summary -->
+    <section class="stats hidden" id="stats">
+      <div class="stat"><span class="stat-num" id="sViews">0</span><span class="stat-label">Total views</span></div>
+      <div class="stat"><span class="stat-num" id="sAvg">0</span><span class="stat-label">Avg per shot</span></div>
+      <div class="stat"><span class="stat-num" id="sShots">0</span><span class="stat-label">Shots ranked</span></div>
+      <div class="stat"><span class="stat-num" id="sLikes">0</span><span class="stat-label">Total likes</span></div>
+    </section>
+
+    <!-- #1 shot -->
+    <section class="top hidden" id="top">
+      <a class="top-media" id="topLink" target="_blank" rel="noopener">
+        <img id="topImg" alt="">
+      </a>
+      <div class="top-info">
+        <span class="pill pill-pink">#1 Most viewed</span>
+        <h3 class="top-title" id="topTitle"></h3>
+        <div class="top-views"><span id="topViews">0</span><span class="unit">views</span></div>
+        <div class="top-sub" id="topSub"></div>
+        <a class="btn btn-ghost" id="topOpen" target="_blank" rel="noopener">View shot</a>
+      </div>
+    </section>
+
+    <!-- Filters -->
+    <nav class="filters hidden" id="filters">
+      <div class="tabs" id="tabs" role="tablist">
+        <button class="tab active" data-n="12" type="button">Top 12</button>
+        <button class="tab" data-n="24" type="button">Top 24</button>
+        <button class="tab" data-n="48" type="button">Top 48</button>
+        <button class="tab" data-n="0" type="button">All</button>
+      </div>
+      <label class="filter-search">
+        <svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+        <input id="filterInput" type="text" placeholder="Search shots">
+      </label>
+    </nav>
+
+    <ol class="grid" id="grid"></ol>
+    <p class="empty hidden" id="empty"></p>
+  </main>
+
+  <footer class="foot">
+    <span>Shotrank is not affiliated with Dribbble. View counts come from public shot pages.</span>
+  </footer>
+
+  <script src="lib/dribbble.js"></script>
+  <script src="results.js"></script>
+</body>
+</html>

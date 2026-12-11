@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Shotrank: most viewed Dribbble shots",
+  "short_name": "Shotrank",
+  "version": "1.0.0",
+  "description": "Rank every shot on a Dribbble profile by views, with a total and average summary.",
+  "action": {
+    "default_title": "Rank this profile's shots by views",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["storage", "scripting", "tabs"],
+  "host_permissions": ["https://dribbble.com/*"]
+}
