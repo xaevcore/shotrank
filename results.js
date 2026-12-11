@@ -63,7 +63,7 @@
     listTs: 0,
     n: 12,
     q: '',
-    scope: 100,   // how many of the newest shots to read (0 = all)
+    scope: 48,    // how many of the newest shots to read (0 = all)
     okStreak: 0,
     view: 'rank', // rank | month
     cat: 'all',   // all | website | dashboard | mobile | motion
